@@ -13,14 +13,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Aitbaar AI: Trust, recorded",
-  description: "Voice-first udhaar ledger for Pakistani shopkeepers",
+  title: "Aitbaar | Shop ka digital khata",
+  description: "Awaz se udhaar aur payment ka hisaab rakhein.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="ur-Latn"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

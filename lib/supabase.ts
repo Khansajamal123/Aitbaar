@@ -1,5 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 
+function createSupabaseClient(url: string, anonKey: string) {
+  return createClient(url, anonKey);
+}
+
+let client: ReturnType<typeof createSupabaseClient> | null = null;
+
 export function getSupabaseClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
@@ -23,5 +29,7 @@ export function getSupabaseClient() {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL must use HTTP or HTTPS.");
   }
 
-  return createClient(url, anonKey);
+  const normalizedUrl = parsedUrl.origin;
+  client ??= createSupabaseClient(normalizedUrl, anonKey);
+  return client;
 }

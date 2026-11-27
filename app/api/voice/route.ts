@@ -4,7 +4,40 @@ import { PROMPT } from "@/lib/prompt";
 
 export const maxDuration = 30; // Vercel timeout (seconds)
 
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+const DEFAULT_MODELS = ["gemini-3.5-flash-lite"];
+
+function getModelCandidates() {
+  const configured = process.env.GEMINI_MODEL?.trim();
+  return [...new Set([configured || DEFAULT_MODELS[0], ...DEFAULT_MODELS].filter(Boolean))];
+}
+
+function getErrorStatus(error: unknown) {
+  if (!(error instanceof Error)) return undefined;
+  const status = (error as Error & { status?: number }).status;
+  if (typeof status === "number") return status;
+  const match = error.message.match(/\b(?:status|code)\D*(429|503)\b/i);
+  return match ? Number(match[1]) : undefined;
+}
+
+async function sleep(ms: number) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function generateContent(ai: GoogleGenAI, model: string, data: string, mimeType: string) {
+  return ai.models.generateContent({
+    model,
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { inlineData: { mimeType, data } },
+          { text: PROMPT },
+        ],
+      },
+    ],
+    config: { responseMimeType: "application/json" },
+  });
+}
 
 const Result = z.object({
   transcript: z.string(),
@@ -44,24 +77,48 @@ export async function POST(req: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const data = Buffer.from(await file.arrayBuffer()).toString("base64");
-    const res = await ai.models.generateContent({
-      model: MODEL,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType: (file.type || "audio/webm").split(";")[0], data } },
-            { text: PROMPT },
-          ],
-        },
-      ],
-      config: { responseMimeType: "application/json" },
-    });
+    const mimeType = (file.type || "audio/webm").split(";")[0];
+    let res: Awaited<ReturnType<typeof generateContent>> | undefined;
+    let lastError: unknown;
+
+    for (const model of getModelCandidates()) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          res = await generateContent(ai, model, data, mimeType);
+          break;
+        } catch (error) {
+          lastError = error;
+          const status = getErrorStatus(error);
+          if ((status === 503 || status === 429) && attempt === 0) {
+            await sleep(500);
+            continue;
+          }
+          break;
+        }
+      }
+      if (res) break;
+    }
+
+    if (!res) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error("Gemini is temporarily unavailable");
+    }
 
     const parsed = Result.parse(JSON.parse(res.text ?? "{}"));
     return Response.json(parsed);
   } catch (e) {
     console.error(e);
-    return Response.json({ error: "Could not understand audio" }, { status: 500 });
+    const status = getErrorStatus(e);
+    if (status === 503 || status === 429) {
+      return Response.json(
+        { error: "AI model abhi busy hai. Thori der baad dobara koshish karein." },
+        { status: 503 }
+      );
+    }
+    return Response.json(
+      { error: "Could not understand audio: " + (e instanceof Error ? e.message : String(e)) },
+      { status: 500 }
+    );
   }
 }
