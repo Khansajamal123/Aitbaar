@@ -1,17 +1,82 @@
-# Aitbaar AI
+# Aitbaar AI (اعتبار)
 
-A voice-first udhaar ledger built with Next.js, Supabase, and Gemini.
+**A voice-first digital *udhaar* (credit) ledger for Pakistani shopkeepers.**
+Bol kar entry karein: just speak in Urdu, Roman Urdu or Punjabi, and Aitbaar writes it in the khata.
 
-## Run locally
+> "Ali ne do sau pachaas ka udhaar liya" → **Ali · Udhaar · Rs. 250** saved in the ledger.
 
-Use Node.js 22, then install dependencies:
+---
 
-```powershell
-npm install
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+## Features
+
+- **Voice entry** – record a voice note; Gemini transcribes it and extracts every ledger entry (customer, udhaar/payment, amount, items, confidence). One voice note can contain several entries.
+- **Understands Pakistani speech** – Urdu, Roman Urdu, Punjabi or a mix, including spoken numbers like *dhai sau*, *derh sau*, *sawa sau*.
+- **Customer khata** – every customer's balance (*baaqi raqam*), credit limit, due dates, full transaction history and partial payments (*qist*).
+- **Separate ledger per shop** – each shopkeeper signs in with Google or email/password and only sees their own data (Supabase Row Level Security).
+- **Customer payment portal** – shopkeeper shares a private link (valid 30 days); the customer sees only their own balance and the shop's Bank/Easypaisa details, and uploads a payment slip (JPG/PNG/PDF, max 5 MB).
+- **Approve before it counts** – a payment is added to the ledger only after the shopkeeper approves the slip.
+- **Repayment score** – aggregate on-time repayment score for a phone number, without exposing other shops' transactions.
+- **History retention** – records cannot be deleted while a balance is due, and are kept for at least 6 months after settlement.
+- **Reminders** and shareable payment links.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js (App Router), React, TypeScript |
+| Styling | Tailwind CSS |
+| Database, Auth, Storage | Supabase (PostgreSQL + RLS) |
+| AI | Google Gemini via `@google/genai` |
+| Validation | Zod |
+| Hosting | Vercel |
+
+## External APIs, libraries and tools (disclosure)
+
+**External APIs / services**
+- **Google Gemini API** (`gemini-3.5-flash-lite`) – transcribes voice notes and extracts ledger entries.
+- **Supabase** – PostgreSQL database, authentication (Google + email/password) and private file storage.
+- **Google OAuth** – "Sign in with Google" through Supabase Auth.
+- **Vercel** – hosting and deployment.
+
+**Open-source libraries** (see `package.json`)
+- `next`, `react`, `react-dom` – application framework
+- `@google/genai` – Gemini SDK
+- `@supabase/supabase-js` – Supabase client
+- `zod` – input/output validation
+- `tailwindcss`, `@tailwindcss/turbopack` – styling
+- `typescript`, `eslint`, `eslint-config-next` – tooling
+
+**AI coding assistants** were used during development as permitted by the competition rules. The application logic, Supabase schema/RLS policies and payment-portal workflow were built during the competition window (Nov 16 - Nov 28, 2026); see the commit history (first commit: Nov 23, 2026).
+
+## Project structure
+
+```
+app/
+  page.tsx              Main app (login, ledger, customers, payments)
+  api/voice/route.ts    Voice -> structured ledger entries (Gemini)
+  pay/[token]/page.tsx  Public customer payment portal
+lib/
+  prompt.ts             Gemini prompt for parsing voice notes
+  supabase.ts           Supabase client
+  helpers.ts            Shared helpers
+supabase/
+  shared-ledger-access.sql
+  customer-credit-features.sql
+  shop-payment-portal.sql
 ```
 
-Add your real credentials to `.env.local`:
+## Getting started
+
+**Requirements:** Node.js 22, a [Supabase](https://supabase.com) project, and a [Gemini API key](https://aistudio.google.com).
+
+```bash
+git clone https://github.com/Khansajamal123/aitbaar.git
+cd aitbaar
+npm install
+cp .env.example .env.local      # Windows PowerShell: Copy-Item .env.example .env.local
+```
+
+Fill in `.env.local`:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
@@ -20,104 +85,53 @@ GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
-Get the Supabase URL and anon/publishable key from your project's API settings,
-and create a Gemini API key in Google AI Studio. The Supabase URL must be a URL,
-not a key. Never put a Supabase `service_role` key in a `NEXT_PUBLIC_` variable.
-`.env.local` is ignored by Git; do not upload or share it.
+Run it:
 
-Start the app and open http://localhost:3000:
-
-```powershell
-npm run dev
+```bash
+npm run dev      # http://localhost:3000
 ```
 
-To check a production build locally:
+Production check: `npm run build && npm run start`
 
-```powershell
-npm run build
-npm run start
-```
+## Database setup (Supabase)
+
+In the Supabase **SQL Editor**, run in this order:
+
+1. `supabase/shared-ledger-access.sql` (initial setup, only once)
+2. `supabase/customer-credit-features.sql`
+3. `supabase/shop-payment-portal.sql` (per-shop isolation, payment portal, proof-upload bucket)
+
+Back up your database before running migrations on existing data.
+
+## Authentication setup
+
+- Keep the **Email** provider enabled; do **not** enable anonymous sign-in.
+- **Google sign-in:** create a *Web application* OAuth client in Google Cloud, add `http://localhost:3000` as an authorized JavaScript origin, add the callback URL from Supabase *Authentication -> Providers -> Google* as an authorized redirect URI, and paste the Client ID and Secret into Supabase.
+- Add `http://localhost:3000` and your deployed URL under *Authentication -> URL Configuration -> Redirect URLs*.
+- Email sign-up needs email confirmation; configure SMTP for reliable delivery, or use Google sign-in.
 
 ## Deploy on Vercel
 
-Import the project from its Git repository. Do not upload `node_modules`,
-`.next`, or `.env.local`. In Vercel **Settings → Environment Variables**, add
-the four variables above for each environment you deploy. Select Node.js 22.x,
-use the Next.js framework preset, and leave the build command and output
-directory at their defaults. Redeploy after changing environment variables.
+1. Push this repo to GitHub.
+2. On Vercel: **Add New -> Project**, import the repo.
+3. Framework preset **Next.js**, Node.js **22.x**, default build settings.
+4. Add the four environment variables above under **Settings -> Environment Variables**.
+5. Deploy, then add the Vercel URL to Supabase Redirect URLs and Google OAuth origins.
 
-## Configure ledger access
+## Security notes
 
-Shopkeepers can create an account in the app with Google or email/password; no
-SMS provider is required. Email sign-up asks for password confirmation. Each
-Auth user owns a separate shop ledger. Keep the Email provider enabled and do
-not enable anonymous sign-in.
+- **Never commit `.env.local`** (it is already in `.gitignore`).
+- Never put a Supabase `service_role` key in the browser or in any `NEXT_PUBLIC_` variable.
+- The Supabase anon key is designed to be public, but only because Row Level Security is enabled. Do not disable RLS.
+- A payment link is a sensitive bearer link; share it only with its intended customer.
+- A displayed bank number does not initiate or verify a transfer.
 
-To enable Google sign-in, create a **Web application** OAuth client in Google
-Cloud. Add your app origin (for local development, `http://localhost:3000`) as
-an authorized JavaScript origin. Add the callback URL shown on the Supabase
-**Authentication → Providers → Google** page as an authorized redirect URI.
-Enter the Google Client ID and Client Secret on that Supabase provider page,
-then allow `http://localhost:3000` and your deployed app origin under
-**Authentication → URL Configuration → Redirect URLs**. Do not expose the
-Client Secret in app code or `NEXT_PUBLIC_` variables.
+## Roadmap
 
-Email/password sign-up requires email confirmation by default on hosted
-Supabase. Configure SMTP for reliable confirmation emails; Supabase's built-in
-email service has sending restrictions. Google sign-in is the simpler option
-when no SMTP service is configured.
+- [ ] Urdu (Nastaliq) UI
+- [ ] WhatsApp reminders
+- [ ] Export ledger to PDF/Excel
 
-Run the SQL scripts in the Supabase SQL Editor, in this order:
+## License
 
-1. If not already applied, run
-   [`supabase/shared-ledger-access.sql`](./supabase/shared-ledger-access.sql)
-   and [`supabase/customer-credit-features.sql`](./supabase/customer-credit-features.sql).
-   The first script is only the initial shared-ledger setup; do not re-run it
-   after tenant isolation is enabled.
-2. Run
-   [`supabase/shop-payment-portal.sql`](./supabase/shop-payment-portal.sql).
-   This adds per-shop data isolation, email/password shop login support, payment
-   account settings, tokenized payment links, and a private proof-upload bucket.
-   The migration assumes the existing `customers`, `transactions`, `reminders`,
-   `customer_balances`, and `customer_trust` objects from the earlier setup.
-3. If the migration detects old shared-ledger rows, importing them is optional.
-   A shopkeeper starting a new shop can choose **Nayi shop shuru karein** in
-   the app and does not need Supabase access or a claim code. Only the original
-   owner importing the old shared records needs the one-time code. Retrieve it
-   in the Supabase SQL Editor:
-
-   ```sql
-   select claim_code
-   from public.legacy_ledger_claim_codes
-   where claimed_at is null;
-   ```
-
-   In the app, choose **Purana shared ledger import karein** and enter the code.
-   Treat it as a credential; it can only be used once. Do not paste it into chat
-   or commit it.
-
-If you already ran an earlier phone-login version of this migration, back up
-the database and run the updated script again so its legacy-claim function
-accepts email-based accounts.
-
-The six-month history-retention rule blocks deletion while a balance is due and
-for at least six months after settlement. Phone-matched repayment scores show
-only aggregate, due-date-based on-time repayment data; shops cannot see another
-shop's individual transactions.
-
-The phone-matched on-time score uses dated credit entries: payments made by the
-final due date count, with amounts applied to the oldest due credit first.
-Entries without due dates are not included in the score. The app shows only an
-aggregate score and profile count, not another shop's transaction details.
-
-Shopkeepers can set their bank/Easypaisa receiving details in **Payment
-settings**. A customer payment link reveals only that customer's outstanding
-balance and the configured receiving details. The customer uploads a private
-JPG, PNG, or PDF slip; it remains pending until the shopkeeper approves it.
-Approval records the payment in the ledger. A payment link is a sensitive
-bearer link: share it only with its intended customer. A displayed bank number
-does not initiate or verify a transfer.
-
-Never put a Supabase `service_role` key in the browser or a `NEXT_PUBLIC_`
-variable. Review the SQL migration before running it in production and use
-Supabase backups before changing existing customer data or access policies.
+Add a license of your choice (e.g. MIT) or keep the code private.
